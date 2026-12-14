@@ -68,15 +68,19 @@ Run all commands from the root of the repository, launching each script as a mod
 | Task | Model | Dataset | Command |
 |------|-------|---------|---------|
 | Segmentation | UNet | OpenEDS | `python3 -m segmentation.unet.train` |
-| Classification | LSTM (MIL) | IREye4Task | `python3 -m classification.rnn.train` |
-| Classification | LSTM (MIL), leave-one-subject-out | IREye4Task | `python3 -m classification.rnn.loso_train` |
+| Classification | LSTM | IREye4Task | `python3 -m classification.rnn.train` |
+| Classification | LSTM, leave-one-subject-out | IREye4Task | `python3 -m classification.rnn.loso_train` |
+| Classification | MIL (LSTM or Transformer encoder) | IREye4Task | `python3 -m classification.mil.train` |
+| Classification | MIL (LSTM or Transformer encoder), leave-one-subject-out | IREye4Task | `python3 -m classification.mil.loso_train` |
 | Classification | Transformer | IREye4Task | `python3 -m classification.transformer.train` |
+| Classification | Transformer, leave-one-subject-out | IREye4Task | `python3 -m classification.transformer.loso_train` |
 | Regression | k-NN regressor | COLET | `python3 -m regressor.regressor` |
 
 The hyperparameters are the fields of the `Config` dataclass at the beginning of each training script. Its values are the defaults; any of them can be changed from the command line, e.g.:
 
 ```bash
 python3 -m classification.rnn.loso_train --hidden-dim 32 --pupil-features diameter
+python3 -m classification.mil.train --encoder transformer --mil-mode average
 python3 -m classification.rnn.loso_train --help    # all the options with their defaults
 ```
 
