@@ -34,7 +34,8 @@ class Config:
     num_frames: int = 32                        # frames per clip
     frame_stride: int = 5                       # one frame every frame_stride
     clip_stride: int = 160                      # frames between the starts of two clips
-    batch_size: int = 1
+    batch_size: int = 1                         # clips per batch
+    num_workers: int = 0                        # the features are in memory: workers only add their start-up time
     subjects: tuple[int, ...] = tuple(VIDEO_SUBJECTS)  # subjects with video; ALL_SUBJECTS adds 15 and 20
 
     # ---- Model
@@ -86,7 +87,7 @@ def test(model, test_dl, loss_fn, device):
 
 
 if __name__ == "__main__":
-    
+
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
     # Defaults from Config, overridden from the command line, e.g. --learning-rate 3e-4 (see --help)
@@ -156,9 +157,9 @@ if __name__ == "__main__":
         fold_best_val_loss = float('inf')
         fold_best_weights = None
 
-        train_dl = DataLoader(train_fold, batch_size=config.batch_size, shuffle=True)
-        val_dl = DataLoader(val_fold, batch_size=config.batch_size)
-        test_dl = DataLoader(test_fold, batch_size=config.batch_size)
+        train_dl = DataLoader(train_fold, batch_size=config.batch_size, num_workers=config.num_workers, shuffle=True)
+        val_dl = DataLoader(val_fold, batch_size=config.batch_size, num_workers=config.num_workers)
+        test_dl = DataLoader(test_fold, batch_size=config.batch_size, num_workers=config.num_workers)
 
         for epoch in range(num_epochs):
             print("=" * 20)
@@ -179,7 +180,11 @@ if __name__ == "__main__":
                 opt.step()
 
                 train_loss += loss.item()
-                print(f"\t{i+1}/{len(train_dl)} train_loss: {loss.item():.4f}")
+                print(f"\t{i}/{len(train_dl)} train_loss: {loss.item():.4f}")
+
+            train_loss /= len(train_dl)
+            print(f"\tAverage train loss: {train_loss:.4f}")
+            run.log({'train_loss': train_loss})
 
             with torch.no_grad():
                 model.eval()
@@ -223,10 +228,6 @@ if __name__ == "__main__":
                 print('#' * 20)
                 break
 
-            train_loss /= len(train_dl)
-            print(f"\tAverage train loss: {train_loss:.4f}")
-            run.log({'train_loss': train_loss})
-
         print(f"TRAINING COMPLETED!")
 
         print('-' * 20)
@@ -258,7 +259,7 @@ if __name__ == "__main__":
             frame_stride=config.frame_stride,
             clip_stride=config.clip_stride,
         )
-        final_test_dl = DataLoader(final_test_dataset, batch_size=config.batch_size)
+        final_test_dl = DataLoader(final_test_dataset, batch_size=config.batch_size, num_workers=config.num_workers)
         model.load_state_dict(torch.load(WEIGHTS_PATH, weights_only=True))
         test(model, final_test_dl, loss_fn, device)
     else:

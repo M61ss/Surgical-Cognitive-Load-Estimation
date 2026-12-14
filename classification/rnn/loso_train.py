@@ -175,7 +175,11 @@ if __name__ == "__main__":
                 opt.step()
 
                 train_loss += loss.item()
-                print(f"\t{i+1}/{len(train_dl)} train_loss: {loss.item():.4f}")
+                print(f"\t{i}/{len(train_dl)} train_loss: {loss.item():.4f}")
+
+            train_loss /= len(train_dl)
+            print(f"\tAverage train loss: {train_loss:.4f}")
+            run.log({'train_loss': train_loss})
 
             with torch.no_grad():
                 model.eval()
@@ -218,10 +222,6 @@ if __name__ == "__main__":
                 print(f"EARLY STOPPING REACHED at epoch {epoch}")
                 print('#' * 20)
                 break
-
-            train_loss /= len(train_dl)
-            print(f"\tAverage train loss: {train_loss:.4f}")
-            run.log({'train_loss': train_loss})
 
         print(f"TRAINING COMPLETED!")
 

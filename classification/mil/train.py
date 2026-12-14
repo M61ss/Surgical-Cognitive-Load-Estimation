@@ -158,12 +158,13 @@ if __name__ == "__main__":
     best_val_loss = float('inf')
     best_val_loss_epoch = -1
 
+    train_dl = DataLoader(train_dataset, batch_size=config.batch_size, num_workers=config.num_workers, shuffle=True)
+    val_dl = DataLoader(val_dataset, batch_size=config.batch_size, num_workers=config.num_workers)
+    test_dl = DataLoader(test_dataset, batch_size=config.batch_size, num_workers=config.num_workers)
+
     for epoch in range(num_epochs):
         print("=" * 20)
         print(f"EPOCH {epoch + 1}/{num_epochs}")
-
-        train_dl = DataLoader(train_dataset, batch_size=config.batch_size, num_workers=config.num_workers, shuffle=True)
-        val_dl = DataLoader(val_dataset, batch_size=config.batch_size, num_workers=config.num_workers)
 
         model.train()
 
@@ -180,9 +181,9 @@ if __name__ == "__main__":
             opt.step()
 
             train_loss += loss.item()
-            print(f"\t{i}/{len(train_dl.dataset)} train_loss: {loss.item():.4f}")
+            print(f"\t{i}/{len(train_dl)} train_loss: {loss.item():.4f}")
 
-        train_loss /= len(train_dl.dataset)
+        train_loss /= len(train_dl)
         print(f"\tAverage train loss: {train_loss:.4f}")
         run.log({'train_loss': train_loss})
 
@@ -202,7 +203,7 @@ if __name__ == "__main__":
                 val_pred = torch.concat([val_pred, torch.round(torch.sigmoid(y_pred.cpu()))])
                 val_true = torch.concat([val_true, y.cpu()])
 
-            val_loss /= len(val_dl.dataset)
+            val_loss /= len(val_dl)
             print(f"\tAverage validation loss: {val_loss:.4f}")
             run.log({
                 'validation_loss': val_loss,
@@ -230,8 +231,6 @@ if __name__ == "__main__":
     print('-' * 20)
     print('TEST (with best weights)')
     with torch.no_grad():
-        test_dl = DataLoader(test_dataset, batch_size=config.batch_size, num_workers=config.num_workers)
-
         model.load_state_dict(torch.load(WEIGHTS_PATH, weights_only=True))
         model.eval()
 
@@ -251,7 +250,7 @@ if __name__ == "__main__":
 
         # zero_division=0: precision, recall and F1 are 0 instead of 0/0 when the model predicts
         # no positive (or the subject has none). labels=[0, 1]: always a 2x2 confusion matrix.
-        print(f'Average test loss:  {test_loss / len(test_dl.dataset)}')
+        print(f'Average test loss:  {test_loss / len(test_dl)}')
         print(f'Accuracy:           {accuracy_score(y_true, y_pred)}')
         print(f'Precision:          {precision_score(y_true, y_pred, zero_division=0)}')
         print(f'Recall:             {recall_score(y_true, y_pred, zero_division=0)}')

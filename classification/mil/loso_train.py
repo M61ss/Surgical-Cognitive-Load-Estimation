@@ -78,7 +78,7 @@ def test(model, test_dl, loss_fn, device):
     # no positive (or the subject has none). labels=[0, 1]: always a 2x2 confusion matrix.
     accuracy = accuracy_score(y_true, y_pred)
     f1 = f1_score(y_true, y_pred, zero_division=0)
-    print(f'Average test loss:  {test_loss / len(test_dl.dataset)}')
+    print(f'Average test loss:  {test_loss / len(test_dl)}')
     print(f'Accuracy:           {accuracy}')
     print(f'Precision:          {precision_score(y_true, y_pred, zero_division=0)}')
     print(f'Recall:             {recall_score(y_true, y_pred, zero_division=0)}')
@@ -171,7 +171,11 @@ if __name__ == "__main__":
                 opt.step()
 
                 train_loss += loss.item()
-                print(f"\t{i+1}/{len(train_dl)} train_loss: {loss.item():.4f}")
+                print(f"\t{i}/{len(train_dl)} train_loss: {loss.item():.4f}")
+
+            train_loss /= len(train_dl)
+            print(f"\tAverage train loss: {train_loss:.4f}")
+            run.log({'train_loss': train_loss})
 
             with torch.no_grad():
                 model.eval()
@@ -189,7 +193,7 @@ if __name__ == "__main__":
                     val_pred = torch.concat([val_pred, torch.round(torch.sigmoid(y_pred.cpu()))])
                     val_true = torch.concat([val_true, y.cpu()])
 
-                val_loss /= len(val_dl.dataset)
+                val_loss /= len(val_dl)
                 print(f"\tAverage validation loss: {val_loss:.4f}")
                 run.log({
                     'validation_loss': val_loss,
@@ -214,10 +218,6 @@ if __name__ == "__main__":
                 print(f"EARLY STOPPING REACHED at epoch {epoch}")
                 print('#' * 20)
                 break
-
-            train_loss /= len(train_dl)
-            print(f"\tAverage train loss: {train_loss:.4f}")
-            run.log({'train_loss': train_loss})
 
         print(f"TRAINING COMPLETED!")
 

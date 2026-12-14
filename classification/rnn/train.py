@@ -121,12 +121,13 @@ if __name__ == "__main__":
     best_val_loss = float('inf')
     best_val_loss_epoch = -1
 
+    train_dl = DataLoader(train_dataset, batch_size=config.batch_size, num_workers=config.num_workers, shuffle=True)
+    val_dl = DataLoader(val_dataset, batch_size=config.batch_size, num_workers=config.num_workers)
+    test_dl = DataLoader(test_dataset, batch_size=config.batch_size, num_workers=config.num_workers)
+
     for epoch in range(num_epochs):
         print("=" * 20)
         print(f"EPOCH {epoch + 1}/{num_epochs}")
-
-        train_dl = DataLoader(train_dataset, batch_size=config.batch_size, num_workers=config.num_workers, shuffle=True)
-        val_dl = DataLoader(val_dataset, batch_size=config.batch_size, num_workers=config.num_workers)
 
         model.train()
 
@@ -193,8 +194,6 @@ if __name__ == "__main__":
     print('-' * 20)
     print('TEST (with best weights)')
     with torch.no_grad():
-        test_dl = DataLoader(test_dataset, batch_size=config.batch_size, num_workers=config.num_workers)
-
         model.load_state_dict(torch.load(WEIGHTS_PATH, weights_only=True))
         model.eval()
 
