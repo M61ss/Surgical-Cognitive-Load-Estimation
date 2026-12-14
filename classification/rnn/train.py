@@ -16,7 +16,8 @@ import tyro
 import wandb
 
 from datasets.ireye4task import IREye4Task, TRAIN_SUBJECTS, VAL_SUBJECTS, TEST_SUBJECTS
-from models.lstm import LightLSTM, MILAvgLSTM, MILAttnLSTM
+from models.lstm import LightLSTM
+from models.mil import MIL
 from utilities.earlystopper import EarlyStopping
 
 
@@ -105,11 +106,16 @@ if __name__ == "__main__":
         print(f"{name}: {len(ds)} bags, windows per bag min/median/max = "
               f"{min(windows)}/{int(np.median(windows))}/{max(windows)}")
 
-    model = MILAttnLSTM(
-        input_size=len(config.pupil_features),
-        out_size=config.output_dim,
-        hidden_size=config.hidden_dim,
-        num_layers=config.num_layers
+    model = MIL(
+        encoder=LightLSTM(
+            input_size=len(config.pupil_features),
+            out_size=config.output_dim,
+            hidden_size=config.hidden_dim,
+            num_layers=config.num_layers,
+        ),
+        embed_dim=config.hidden_dim,
+        out_dim=config.output_dim,
+        mode='attentive',
     ).to(device)
 
     num_epochs = config.num_epochs
