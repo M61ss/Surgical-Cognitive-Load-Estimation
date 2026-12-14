@@ -16,7 +16,7 @@ import tyro
 import wandb
 
 from datasets.ireye4task import ALL_SUBJECTS, VIDEO_SUBJECTS, IREye4Task, loso
-from models.lstm import LightLSTM, MILAvgLSTM, MILAttnLSTM
+from models.lstm import LightLSTM
 from utilities.earlystopper import EarlyStopping
 
 
@@ -24,18 +24,17 @@ from utilities.earlystopper import EarlyStopping
 class Config:
     """Hyperparameters of the run, logged to wandb. Change the defaults here, or a value from the command line."""
     dataset: str = 'IREye4Task'
-    architecture: str = 'MIL-Attn-LSTM'
+    architecture: str = 'LSTM'
 
-    # ---- Dataset: one bag per trial, windows of num_frames frames taken every frame_stride frames
+    # ---- Dataset: windows of num_frames frames taken every frame_stride frames
 
     modality: str = 'pupil'
     pupil_features: tuple[str, ...] = ('x', 'y', 'diameter')  # any of x, y, diameter: one LSTM input each
-    mil: bool = True
     group_by: str = 'trial'                     # action, trial or block
     num_frames: int = 32                        # frames per window
     frame_stride: int = 4                       # one frame every frame_stride
     min_frames: int = 16                        # keep the last, incomplete window if it has at least these frames
-    batch_size: int = 1                         # bags have a different number of windows: 1 keeps the default collate
+    batch_size: int = 1                         # windows per batch
     num_workers: int = 0                        # the features are in memory: workers only add their start-up time
     subjects: tuple[int, ...] = tuple(VIDEO_SUBJECTS)  # subjects with video; ALL_SUBJECTS adds 15 and 20
 
@@ -75,7 +74,7 @@ def test(model, test_dl, loss_fn, device):
     # no positive (or the subject has none). labels=[0, 1]: always a 2x2 confusion matrix.
     accuracy = accuracy_score(y_true, y_pred)
     f1 = f1_score(y_true, y_pred, zero_division=0)
-    print(f'Average test loss:  {test_loss / len(test_dl.dataset)}')
+    print(f'Average test loss:  {test_loss / len(test_dl)}')
     print(f'Accuracy:           {accuracy}')
     print(f'Precision:          {precision_score(y_true, y_pred, zero_division=0)}')
     print(f'Recall:             {recall_score(y_true, y_pred, zero_division=0)}')
@@ -122,7 +121,6 @@ if __name__ == "__main__":
         list(config.subjects),
         modality=config.modality,
         pupil_features=config.pupil_features,
-        mil=config.mil,
         group_by=config.group_by,
         num_frames=config.num_frames,
         frame_stride=config.frame_stride,
@@ -131,14 +129,18 @@ if __name__ == "__main__":
     for fold_number, (test_subject, train_fold, val_fold, test_fold) in enumerate(folds):
         print('#' * 20)
         print(f'FOLD {fold_number}: test subject {test_subject}')
-        print(f'{len(train_fold)} train, {len(val_fold)} validation, {len(test_fold)} test bags')
+        print(f'{len(train_fold)} train, {len(val_fold)} validation, {len(test_fold)} test windows')
         print('#' * 20)
 
-        model = MILAttnLSTM(
-            input_size=len(config.pupil_features),
-            out_size=config.output_dim,
-            hidden_size=config.hidden_dim,
-            num_layers=config.num_layers
+        # LightLSTM returns the last hidden state: the linear layer is the classification head
+        model = nn.Sequential(
+            LightLSTM(
+                input_size=len(config.pupil_features),
+                out_size=config.output_dim,
+                hidden_size=config.hidden_dim,
+                num_layers=config.num_layers,
+            ),
+            nn.Linear(config.hidden_dim, config.output_dim),
         ).to(device)
 
         loss_fn = nn.BCEWithLogitsLoss().to(device)
@@ -162,8 +164,8 @@ if __name__ == "__main__":
 
             train_loss = 0
             for i, (x, y) in enumerate(train_dl):
-                x = x.to(device)                            # (1, K, num_frames, len(pupil_features))
-                y = y.float().unsqueeze(-1).to(device)      # (1, 1)
+                x = x.to(device)                            # (batch_size, num_frames, len(pupil_features))
+                y = y.float().unsqueeze(-1).to(device)      # (batch_size, 1)
 
                 opt.zero_grad()
                 y_pred = model(x)
@@ -191,7 +193,7 @@ if __name__ == "__main__":
                     val_pred = torch.concat([val_pred, torch.round(torch.sigmoid(y_pred.cpu()))])
                     val_true = torch.concat([val_true, y.cpu()])
 
-                val_loss /= len(val_dl.dataset)
+                val_loss /= len(val_dl)
                 print(f"\tAverage validation loss: {val_loss:.4f}")
                 run.log({
                     'validation_loss': val_loss,
@@ -247,7 +249,6 @@ if __name__ == "__main__":
             unseen_subjects,
             modality=config.modality,
             pupil_features=config.pupil_features,
-            mil=config.mil,
             group_by=config.group_by,
             num_frames=config.num_frames,
             frame_stride=config.frame_stride,

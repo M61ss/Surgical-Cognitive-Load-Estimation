@@ -6,8 +6,6 @@ from pathlib import Path
 
 from sklearn.metrics import accuracy_score, confusion_matrix, f1_score, precision_score, recall_score
 
-import numpy as np
-
 import torch
 import torch.nn as nn
 from torch.optim import Adam
@@ -17,7 +15,6 @@ import wandb
 
 from datasets.ireye4task import IREye4Task, TRAIN_SUBJECTS, VAL_SUBJECTS, TEST_SUBJECTS
 from models.lstm import LightLSTM
-from models.mil import MIL
 from utilities.earlystopper import EarlyStopping
 
 
@@ -25,18 +22,17 @@ from utilities.earlystopper import EarlyStopping
 class Config:
     """Hyperparameters of the run, logged to wandb. Change the defaults here, or a value from the command line."""
     dataset: str = 'IREye4Task'
-    architecture: str = 'MIL-Attn-LSTM'
+    architecture: str = 'LSTM'
 
-    # ---- Dataset: one bag per trial, windows of num_frames frames taken every frame_stride frames
+    # ---- Dataset: windows of num_frames frames taken every frame_stride frames
 
     modality: str = 'pupil'
     pupil_features: tuple[str, ...] = ('x', 'y', 'diameter')  # any of x, y, diameter: one LSTM input each
-    mil: bool = True
     group_by: str = 'trial'                     # action, trial or block
     num_frames: int = 32                        # frames per window
     frame_stride: int = 4                       # one frame every frame_stride
     min_frames: int = 16                        # keep the last, incomplete window if it has at least these frames
-    batch_size: int = 1                         # bags have a different number of windows: 1 keeps the default collate
+    batch_size: int = 1                         # windows per batch
     num_workers: int = 0                        # the features are in memory: workers only add their start-up time
 
     # ---- Model
@@ -61,7 +57,7 @@ if __name__ == "__main__":
     config = tyro.cli(Config)
 
     wandb.login()
-    wandb_project_name = "RNN Head"
+    wandb_project_name = "LSTM Classification Head"
     run = wandb.init(project=wandb_project_name, config=asdict(config))
 
     logging.basicConfig(stream=sys.stdout, level=logging.INFO)
@@ -73,7 +69,6 @@ if __name__ == "__main__":
         TRAIN_SUBJECTS,
         modality=config.modality,
         pupil_features=config.pupil_features,
-        mil=config.mil,
         group_by=config.group_by,
         num_frames=config.num_frames,
         frame_stride=config.frame_stride,
@@ -83,7 +78,6 @@ if __name__ == "__main__":
         VAL_SUBJECTS,
         modality=config.modality,
         pupil_features=config.pupil_features,
-        mil=config.mil,
         group_by=config.group_by,
         num_frames=config.num_frames,
         frame_stride=config.frame_stride,
@@ -93,7 +87,6 @@ if __name__ == "__main__":
         TEST_SUBJECTS,
         modality=config.modality,
         pupil_features=config.pupil_features,
-        mil=config.mil,
         group_by=config.group_by,
         num_frames=config.num_frames,
         frame_stride=config.frame_stride,
@@ -102,20 +95,17 @@ if __name__ == "__main__":
 
     print(f"Dataset loaded in {time.perf_counter() - start_time:.3f} s")
     for name, ds in (("Train", train_dataset), ("Validation", val_dataset), ("Test", test_dataset)):
-        windows = [len(sample.rows) for sample in ds.samples]
-        print(f"{name}: {len(ds)} bags, windows per bag min/median/max = "
-              f"{min(windows)}/{int(np.median(windows))}/{max(windows)}")
+        print(f"{name}: {len(ds)} windows")
 
-    model = MIL(
-        encoder=LightLSTM(
+    # LightLSTM returns the last hidden state: the linear layer is the classification head
+    model = nn.Sequential(
+        LightLSTM(
             input_size=len(config.pupil_features),
             out_size=config.output_dim,
             hidden_size=config.hidden_dim,
             num_layers=config.num_layers,
         ),
-        embed_dim=config.hidden_dim,
-        out_dim=config.output_dim,
-        mode='attentive',
+        nn.Linear(config.hidden_dim, config.output_dim),
     ).to(device)
 
     num_epochs = config.num_epochs
@@ -142,8 +132,8 @@ if __name__ == "__main__":
 
         train_loss = 0
         for i, (x, y) in enumerate(train_dl):
-            x = x.to(device)                            # (1, K, num_frames, len(pupil_features))
-            y = y.float().unsqueeze(-1).to(device)      # (1, 1)
+            x = x.to(device)                            # (batch_size, num_frames, len(pupil_features))
+            y = y.float().unsqueeze(-1).to(device)      # (batch_size, 1)
 
             opt.zero_grad()
             y_pred = model(x)
@@ -153,9 +143,9 @@ if __name__ == "__main__":
             opt.step()
 
             train_loss += loss.item()
-            print(f"\t{i}/{len(train_dl.dataset)} train_loss: {loss.item():.4f}")
+            print(f"\t{i}/{len(train_dl)} train_loss: {loss.item():.4f}")
 
-        train_loss /= len(train_dl.dataset)
+        train_loss /= len(train_dl)
         print(f"\tAverage train loss: {train_loss:.4f}")
         run.log({'train_loss': train_loss})
 
@@ -175,7 +165,7 @@ if __name__ == "__main__":
                 val_pred = torch.concat([val_pred, torch.round(torch.sigmoid(y_pred.cpu()))])
                 val_true = torch.concat([val_true, y.cpu()])
 
-            val_loss /= len(val_dl.dataset)
+            val_loss /= len(val_dl)
             print(f"\tAverage validation loss: {val_loss:.4f}")
             run.log({
                 'validation_loss': val_loss,
@@ -224,7 +214,7 @@ if __name__ == "__main__":
 
         # zero_division=0: precision, recall and F1 are 0 instead of 0/0 when the model predicts
         # no positive (or the subject has none). labels=[0, 1]: always a 2x2 confusion matrix.
-        print(f'Average test loss:  {test_loss / len(test_dl.dataset)}')
+        print(f'Average test loss:  {test_loss / len(test_dl)}')
         print(f'Accuracy:           {accuracy_score(y_true, y_pred)}')
         print(f'Precision:          {precision_score(y_true, y_pred, zero_division=0)}')
         print(f'Recall:             {recall_score(y_true, y_pred, zero_division=0)}')
