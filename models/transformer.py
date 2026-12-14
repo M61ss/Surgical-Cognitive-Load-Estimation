@@ -20,7 +20,11 @@ class TransformerClassifier(nn.Module):
             batch_first=True,
             norm_first=True,        # use norm first to stabilize training on small dataset
         )
-        self.encoder = nn.TransformerEncoder(encoder_layer, num_layers)
+        self.encoder = nn.TransformerEncoder(
+            encoder_layer, 
+            num_layers,
+            enable_nested_tensor=False  # disable warning caused by norm_first
+        )
         self.norm = nn.LayerNorm(d_model)
 
     def forward(self, x):
