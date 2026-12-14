@@ -24,7 +24,7 @@ from utilities.earlystopper import EarlyStopping
 @dataclass(frozen=True)
 class Config:
     """Hyperparameters of the run, logged to wandb. Change the defaults here, or a value from the command line."""
-    dataset: str = 'IREye4Task'
+    dataset: str = 'IREye4Task - LOSO'
     architecture: str = 'MIL'
 
     # ---- Dataset: one bag per trial, windows of num_frames frames taken every frame_stride frames

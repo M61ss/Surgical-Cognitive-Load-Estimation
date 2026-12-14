@@ -23,7 +23,7 @@ from utilities.earlystopper import EarlyStopping
 @dataclass(frozen=True)
 class Config:
     """Hyperparameters of the run, logged to wandb. Change the defaults here, or a value from the command line."""
-    dataset: str = 'IREye4Task'
+    dataset: str = 'IREye4Task - LOSO'
     architecture: str = 'LSTM'
 
     # ---- Dataset: windows of num_frames frames taken every frame_stride frames
@@ -92,7 +92,7 @@ if __name__ == "__main__":
     config = tyro.cli(Config)
 
     wandb.login()
-    wandb_project_name = "RNN Head"
+    wandb_project_name = "RNN Classification Head"
     run = wandb.init(project=wandb_project_name, config=asdict(config))
 
     logging.basicConfig(stream=sys.stdout, level=logging.INFO)

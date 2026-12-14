@@ -22,7 +22,7 @@ from utilities.earlystopper import EarlyStopping
 @dataclass(frozen=True)
 class Config:
     """Hyperparameters of the run, logged to wandb. Change the defaults here, or a value from the command line."""
-    dataset: str = 'IREye4Task'
+    dataset: str = 'IREye4Task - Hold-out'
     architecture: str = 'Vanilla TC CLS + Pos'
 
     # ---- Dataset: one clip of num_frames frames every clip_stride frames, one every frame_stride, inside each action
@@ -95,7 +95,7 @@ test_dataset = DataLoader(
 )
 
 wandb.login()
-wandb_project_name = "Transformer Head"
+wandb_project_name = "Transformer Classification Head"
 run = wandb.init(project=wandb_project_name, config=asdict(config))
 
 logging.basicConfig(stream=sys.stdout, level=logging.INFO)
