@@ -53,7 +53,7 @@ class Config:
     learning_rate: float = 1e-4
     num_epochs: int = 50
     early_stop_patience: int = 10
-    early_stop_delta: float = 0.001
+    early_stop_delta: float = 0.005
 
 
 def test(model, test_dl, loss_fn, device):

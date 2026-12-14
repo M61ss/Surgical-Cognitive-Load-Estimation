@@ -24,31 +24,30 @@ class Config:
     dataset: str = 'IREye4Task - Hold-out'
     architecture: str = 'Vanilla TC CLS + Pos'
 
-    # ---- Dataset: one clip of num_frames frames every clip_stride frames, one every frame_stride, inside each action
+    # ---- Dataset: windows of num_frames frames taken every frame_stride frames
 
     modality: str = 'pupil'
-    pupil_features: tuple[str, ...] = ('diameter',)  # any of x, y, diameter: projected to d_model
-    group_by: str = 'action'                    # action, trial or block
-    num_frames: int = 32                        # frames per clip
-    frame_stride: int = 5                       # one frame every frame_stride
-    clip_stride: int = 160                      # frames between the starts of two clips
-    batch_size: int = 1                         # clips per batch
+    pupil_features: tuple[str, ...] = ('x', 'y', 'diameter')  # any of x, y, diameter: projected to hidden_dim
+    group_by: str = 'trial'                     # action, trial or block
+    num_frames: int = 32                        # frames per window
+    frame_stride: int = 4                       # one frame every frame_stride
+    min_frames: int = 16                        # keep the last, incomplete window if it has at least these frames
+    batch_size: int = 1                         # windows per batch
     num_workers: int = 0                        # the features are in memory: workers only add their start-up time
 
     # ---- Model
 
-    num_classes: int = 1
-    d_model: int = 16                           # size of the tokens: the pupil features are projected to it
-    n_head: int = 2                             # must divide d_model
-    num_layers: int = 4                         # the old config said 1, but the model always used 4
-    max_len: int = 64                           # longest sequence of the positional embedding, at least num_frames
+    output_dim: int = 1
+    hidden_dim: int = 16                        # size of the tokens: a multiple of n_head
+    num_layers: int = 4
+    n_head: int = 2
 
     # ---- Training
 
     learning_rate: float = 1e-4
     num_epochs: int = 50
     early_stop_patience: int = 10
-    early_stop_delta: float = 0.001
+    early_stop_delta: float = 0.005
 
 
 if __name__ == "__main__":
@@ -74,7 +73,7 @@ if __name__ == "__main__":
         group_by=config.group_by,
         num_frames=config.num_frames,
         frame_stride=config.frame_stride,
-        clip_stride=config.clip_stride,
+        min_frames=config.min_frames,
     )
     val_dataset = IREye4Task(
         VAL_SUBJECTS,
@@ -83,7 +82,7 @@ if __name__ == "__main__":
         group_by=config.group_by,
         num_frames=config.num_frames,
         frame_stride=config.frame_stride,
-        clip_stride=config.clip_stride,
+        min_frames=config.min_frames,
     )
     test_dataset = IREye4Task(
         TEST_SUBJECTS,
@@ -92,25 +91,25 @@ if __name__ == "__main__":
         group_by=config.group_by,
         num_frames=config.num_frames,
         frame_stride=config.frame_stride,
-        clip_stride=config.clip_stride,
+        min_frames=config.min_frames,
     )
 
     print(f"Dataset loaded in {time.perf_counter() - start_time:.3f} s")
     for name, ds in (("Train", train_dataset), ("Validation", val_dataset), ("Test", test_dataset)):
-        print(f"{name}: {len(ds)} clips")
+        print(f"{name}: {len(ds)} windows")
 
-    # TransformerClassifier returns the CLS embedding (d_model): the last linear layer is the classification head.
-    # The projection is needed because LayerNorm cancels the input when d_model is 1 (a single pupil feature).
+    # TransformerClassifier returns the CLS embedding (hidden_dim): the last linear layer is the classification head.
+    # The projection is needed because LayerNorm cancels the input when its size is 1 (a single pupil feature).
     model = nn.Sequential(
-        nn.Linear(len(config.pupil_features), config.d_model),
+        nn.Linear(len(config.pupil_features), config.hidden_dim),
         TransformerClassifier(
-            d_model=config.d_model,
+            d_model=config.hidden_dim,
             nhead=config.n_head,
-            num_classes=config.num_classes,
+            num_classes=config.output_dim,
             num_layers=config.num_layers,
-            max_len=config.max_len,
+            max_len=config.num_frames,
         ),
-        nn.Linear(config.d_model, config.num_classes),
+        nn.Linear(config.hidden_dim, config.output_dim),
     ).to(device)
 
     num_epochs = config.num_epochs
