@@ -28,7 +28,7 @@ class Config:
     # ---- Dataset: one clip of num_frames frames every clip_stride frames, one every frame_stride, inside each action
 
     modality: str = 'pupil'
-    pupil_features: tuple[str, ...] = ('diameter',)  # any of x, y, diameter: d_model is their number
+    pupil_features: tuple[str, ...] = ('diameter',)  # any of x, y, diameter: projected to d_model
     group_by: str = 'action'                    # action, trial or block
     num_frames: int = 32                        # frames per clip
     frame_stride: int = 5                       # one frame every frame_stride
@@ -38,7 +38,8 @@ class Config:
     # ---- Model
 
     num_classes: int = 1
-    n_head: int = 1                             # must divide d_model = len(pupil_features)
+    d_model: int = 16                           # size of the tokens: the pupil features are projected to it
+    n_head: int = 2                             # must divide d_model
     num_layers: int = 4                         # the old config said 1, but the model always used 4
     max_len: int = 64                           # longest sequence of the positional embedding, at least num_frames
 
@@ -101,12 +102,18 @@ logging.basicConfig(stream=sys.stdout, level=logging.INFO)
 
 print('Device:', device)
 
-model = TransformerClassifier(
-    d_model=len(config.pupil_features),     # one input per pupil feature
-    nhead=config.n_head,
-    num_classes=config.num_classes,
-    num_layers=config.num_layers,
-    max_len=config.max_len
+# TransformerClassifier returns the CLS embedding (d_model): the last linear layer is the classification head.
+# The projection is needed because LayerNorm cancels the input when d_model is 1 (a single pupil feature).
+model = nn.Sequential(
+    nn.Linear(len(config.pupil_features), config.d_model),
+    TransformerClassifier(
+        d_model=config.d_model,
+        nhead=config.n_head,
+        num_classes=config.num_classes,
+        num_layers=config.num_layers,
+        max_len=config.max_len,
+    ),
+    nn.Linear(config.d_model, config.num_classes),
 ).to(device)
 
 num_epochs = config.num_epochs
@@ -130,8 +137,8 @@ for epoch in range(num_epochs):
 
     train_loss = 0
     for i, (x, y) in enumerate(train_dataset):
-        x = x.to(device)                            # (1, 32, d_model)
-        y = y.float().unsqueeze(-1).to(device)      # (1, 1)
+        x = x.to(device)                            # (batch_size, num_frames, len(pupil_features))
+        y = y.float().unsqueeze(-1).to(device)      # (batch_size, 1)
 
         opt.zero_grad()
         y_pred = model(x)
