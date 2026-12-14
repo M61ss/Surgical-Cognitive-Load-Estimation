@@ -92,7 +92,7 @@ if __name__ == "__main__":
     config = tyro.cli(Config)
 
     wandb.login()
-    wandb_project_name = "RNN Classification Head"
+    wandb_project_name = "LSTM Classification Head"
     run = wandb.init(project=wandb_project_name, config=asdict(config))
 
     logging.basicConfig(stream=sys.stdout, level=logging.INFO)
