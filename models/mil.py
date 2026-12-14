@@ -34,8 +34,8 @@ def attentive_forward(self, x):
         K_tot = torch.cat([K_tot, K_n.unsqueeze(1)], dim=1)
         V_tot = torch.cat([V_tot, V_n.unsqueeze(1)], dim=1)
     
-    h_n_attn_out, _ = self.attn(Q_tot.mean(1), K_tot.mean(1), V_tot.mean(1))
-    h_final = self.fc(h_n_attn_out)
+    h_n_attn_out, _ = self.attn(Q_tot, K_tot, V_tot)
+    h_final = self.fc(h_n_attn_out.mean(1))
     return h_final
 
 
