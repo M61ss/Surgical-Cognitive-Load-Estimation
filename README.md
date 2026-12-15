@@ -1,4 +1,4 @@
-# cv-project — `mattia` branch
+# Surgical Cognitive Load Estimation
 
 A short guide to running the scripts in this branch.
 
