@@ -1,6 +1,24 @@
 # Surgical Cognitive Load Estimation
 
-A short guide to running the scripts in this branch.
+**Can AI read your mental bandwidth?** Pupils involuntarily dilate under mental effort, a reaction known as the *Task-Evoked Pupillary Response* (TEPR). This project uses infrared eye images, like those captured by AR glasses, to turn pupil dynamics into a measure of **cognitive load**.
+
+The work covers three tasks:
+
+- **Segmentation** of the eye regions with a UNet (OpenEDS)
+- **Classification** of low vs. high cognitive load from pupil signals or eye videos, with LSTM, Transformer and MIL models (IREye4Task)
+- **Regression** of the perceived workload (NASA-TLX) from pupil statistics (COLET)
+
+The long-term goal is safer, human-in-the-loop surgical systems that adapt to the surgeon's mental state.
+
+## Contents
+
+- [Requirements](#requirements)
+- [Dataset paths](#dataset-paths)
+- [Data preparation](#data-preparation)
+- [IREye4Task dataset](#ireye4task-dataset)
+- [Running the scripts](#running-the-scripts)
+- [Notebooks](#notebooks)
+- [Troubleshooting](#troubleshooting)
 
 ## Requirements
 
