@@ -1,4 +1,4 @@
-from ireye4task_tasks import build_datasets, collate_task_bags, get_subject_splits
+from ireye4task_tasks import DATASET_DIR, VIDEO_SUBJECTS, loso
 from config_tasklevel import checkpoint_dir, run, device
 from attentionmil import AttentionMIL
 import torch
@@ -9,6 +9,7 @@ import numpy as np
 from torch.utils.data import DataLoader
 from torchvision.models.video import swin3d_t, Swin3D_T_Weights
 from torchvision.models.video import r3d_18, R3D_18_Weights
+from torchvision.transforms import v2
 from sklearn.metrics import classification_report, confusion_matrix
 from earlystopper import EarlyStopping
 
@@ -27,17 +28,36 @@ else:
     raise ValueError(f"Unsupported encoder configured: {encoder_name}")
 
 weight_transforms = weights.transforms()
+train_transform = v2.Compose([
+    v2.Grayscale(num_output_channels=3),
+    v2.RandomResizedCrop(
+        size=(224, 224),
+        scale=(0.85, 1.0),
+        ratio=(1.0, 1.0),
+        antialias=True,
+    ),
+    v2.RandomHorizontalFlip(p=0.5),
+    v2.ColorJitter(brightness=0.2, contrast=0.2),
+    v2.Normalize(mean=weight_transforms.mean, std=weight_transforms.std),
+])
+eval_transform = v2.Compose([
+    v2.Grayscale(num_output_channels=3),
+    v2.Normalize(mean=weight_transforms.mean, std=weight_transforms.std),
+])
 
 # 3. Prepare the leave-one-subject-out folds
-dataset_path = "/work/cvcs2026/LZMM/IREye4Task"
-subject_ids = sorted(
-    {str(subject) for split in get_subject_splits() for subject in split},
-    key=int,
-)
+subject_ids = VIDEO_SUBJECTS
 if len(subject_ids) < 3:
     raise RuntimeError("LOSO training requires at least three subjects")
 
 batch_size = run.config['batch_size']
+
+
+def collate_task_bags(batch):
+    bags, labels = zip(*batch)
+    return list(bags), torch.tensor(labels, dtype=torch.long)
+
+
 loader_args = {
     "batch_size": batch_size,
     "num_workers": 4,
@@ -101,25 +121,30 @@ def create_model():
         freeze_encoder_stages=run.config["freeze_encoder_stages"],
     ).to(device)
 
-for fold_index, test_subject in enumerate(subject_ids):
+for fold_index, (test_subject, train_dataset, val_dataset, test_dataset) in enumerate(
+    loso(
+        subjects=subject_ids,
+        train_transform=train_transform,
+        eval_transform=eval_transform,
+        dataset_dir=DATASET_DIR,
+        modality="video",
+        mil=True,
+        num_frames=32,
+        frame_stride=4,
+        clip_stride=64,
+        min_frames=32
+    )
+):
     val_subject = subject_ids[(fold_index + 1) % len(subject_ids)]
-    train_subjects = [
-        subject for subject in subject_ids
-        if subject not in {test_subject, val_subject}
-    ]
-    fold_subject_splits = (train_subjects, [val_subject], [test_subject])
-
     print(
         f"\nLOSO fold {fold_index + 1}/{len(subject_ids)}: "
-        f"train={len(train_subjects)} subjects, "
+        f"train={len(subject_ids) - 2} subjects, "
         f"validation={val_subject}, test={test_subject}"
     )
-    train_dataset, val_dataset, test_dataset = build_datasets(
-        dataset_dir=dataset_path,
-        only_cognitive=False,
-        normalization_mean=weight_transforms.mean,
-        normalization_std=weight_transforms.std,
-        subject_splits=fold_subject_splits,
+    fold_subject_splits = (
+        [subject for subject in subject_ids if subject not in {test_subject, val_subject}],
+        [val_subject],
+        [test_subject],
     )
     for split_name, dataset in (
         ("training", train_dataset),
@@ -166,8 +191,8 @@ for fold_index, test_subject in enumerate(subject_ids):
         total_train = 0
 
         for batch_idx, batch in enumerate(train_loader):
-            bags = batch["windows"]
-            targets = batch["labels"].to(device, non_blocking=True)
+            bags, targets = batch
+            targets = targets.to(device, non_blocking=True)
 
             if batch_idx == 0 and epoch == 0:
                 print("Task bag window dimensions: ", [bag.shape for bag in bags])
@@ -203,8 +228,8 @@ for fold_index, test_subject in enumerate(subject_ids):
 
         with torch.no_grad():
             for batch in val_loader:
-                bags = batch["windows"]
-                targets = batch["labels"].to(device, non_blocking=True)
+                bags, targets = batch
+                targets = targets.to(device, non_blocking=True)
 
                 with torch.amp.autocast(device_type=device.type, enabled=use_amp):
                     outputs = model(bags)
@@ -275,8 +300,8 @@ for fold_index, test_subject in enumerate(subject_ids):
     validation_targets = []
     with torch.no_grad():
         for batch in val_loader:
-            bags = batch["windows"]
-            targets = batch["labels"].to(device, non_blocking=True)
+            bags, targets = batch
+            targets = targets.to(device, non_blocking=True)
 
             with torch.amp.autocast(device_type=device.type, enabled=use_amp):
                 outputs = model(bags)
@@ -314,8 +339,8 @@ for fold_index, test_subject in enumerate(subject_ids):
 
         with torch.no_grad():
             for batch in test_loader:
-                bags = batch["windows"]
-                targets = batch["labels"].to(device, non_blocking=True)
+                bags, targets = batch
+                targets = targets.to(device, non_blocking=True)
 
                 with torch.amp.autocast(device_type=device.type, enabled=use_amp):
                     outputs = model(bags)
