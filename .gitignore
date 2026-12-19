@@ -185,3 +185,12 @@ poetry.toml
 pyrightconfig.json
 
 # End of https://www.toptal.com/developers/gitignore/api/python,jupyternotebooks
+
+runs/
+wandb/
+plot.png
+best*.pth
+last*.pth
+weights/
+checkpoints/
+tmp.ipynb
