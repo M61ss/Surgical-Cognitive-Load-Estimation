@@ -49,6 +49,30 @@ ALL_SUBJECTS = list(range(1, 21))
 VIDEO_SUBJECTS = [s for s in ALL_SUBJECTS if s not in (15, 20)]
 
 
+def resize_with_padding(image, target_size=(224, 224)):
+    target_h, target_w = target_size
+    height, width = image.shape[:2]
+    scale = min(target_w / width, target_h / height)
+    resized_w = round(width * scale)
+    resized_h = round(height * scale)
+    interpolation = cv2.INTER_AREA if scale < 1 else cv2.INTER_LINEAR
+    image = cv2.resize(image, (resized_w, resized_h), interpolation=interpolation)
+
+    top = (target_h - resized_h) // 2
+    bottom = target_h - resized_h - top
+    left = (target_w - resized_w) // 2
+    right = target_w - resized_w - left
+    return cv2.copyMakeBorder(
+        image,
+        top,
+        bottom,
+        left,
+        right,
+        cv2.BORDER_CONSTANT,
+        value=int(image.mean()),
+    )
+
+
 @lru_cache
 def eye_name(subject, dataset_dir=DATASET_DIR):
     """'eye0_subN', or 'eye1_subN' for the subjects recorded with the other camera (6, 10, 11)."""
@@ -204,7 +228,7 @@ class IREye4Task(Dataset):
             image = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
             if image is None:
                 raise FileNotFoundError(f'Missing frame {path}: run utilities/video2frame.py')
-            images.append(image)
+            images.append(resize_with_padding(image))
         video = torch.from_numpy(np.stack(images)).unsqueeze(1).float() / 255  # (T, 1, H, W)
         if self.transform is not None:
             video = self.transform(video)
