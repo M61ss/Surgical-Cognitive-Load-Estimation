@@ -262,26 +262,29 @@ val_test_transforms = v2.Compose([
 train_dataset = IREye4TaskVideoDataset(
     dataset_dir=dataset_path,
     subject_ids=train_subs,
-    num_frames=16,
+    num_frames=32,
+    frame_stride=4,
     transform=train_transforms,
-    clip_stride=8,
+    clip_stride=64,
     rgb_format=True,
 )
 
 val_dataset = IREye4TaskVideoDataset(
     dataset_dir=dataset_path,
     subject_ids=val_subs,
-    num_frames=16,
+    num_frames=32,
+    frame_stride=4,
     transform=val_test_transforms,
-    clip_stride=16,
+    clip_stride=128,
     rgb_format=True,
 )
 
 test_dataset = IREye4TaskVideoDataset(
     dataset_dir=dataset_path,
     subject_ids=test_subs,
-    num_frames=16,
+    num_frames=32,
+    frame_stride=4,
     transform=val_test_transforms,
-    clip_stride=16,
+    clip_stride=128,
     rgb_format=True,
 )

@@ -1,6 +1,6 @@
-from ireye4task_tasks import DATASET_DIR, VIDEO_SUBJECTS, loso
-from config_tasklevel import checkpoint_dir, run, device
-from attentionmil import AttentionMIL
+from datasets.ireye4task import DATASET_DIR, VIDEO_SUBJECTS, loso
+from e2e.task_level.config_tasklevel import checkpoint_dir, run, device
+from models.attentionmil import AttentionMIL
 import torch
 import torch.nn as nn
 import torch.optim as optim
@@ -11,7 +11,7 @@ from torchvision.models.video import swin3d_t, Swin3D_T_Weights
 from torchvision.models.video import r3d_18, R3D_18_Weights
 from torchvision.transforms import v2
 from sklearn.metrics import classification_report, confusion_matrix
-from earlystopper import EarlyStopping
+from utilities.earlystopper import EarlyStopping
 
 # 1. Configurazione del dispositivo
 print(f"Device: {device}")

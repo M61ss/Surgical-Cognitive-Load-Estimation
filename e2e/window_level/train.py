@@ -1,5 +1,5 @@
-from ireye4task import train_dataset, val_dataset
-from config import checkpoint_dir, run, device
+from datasets.ireye4task import train_dataset, val_dataset
+from e2e.window_level.config import checkpoint_dir, run, device
 import torch
 import torch.nn as nn
 import torch.optim as optim
